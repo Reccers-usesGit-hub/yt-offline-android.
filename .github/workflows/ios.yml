@@ -74,6 +74,9 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qr "../OfflineDownloads-iOS-1.0.${{ github.run_number }}.ipa" Payload
+          # A copy without the share-sheet extension, for signing services that can't sign extensions.
+          rm -rf Payload/OfflineDownloads.app/PlugIns
+          zip -qr "../OfflineDownloads-iOS-1.0.${{ github.run_number }}-noshare.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
