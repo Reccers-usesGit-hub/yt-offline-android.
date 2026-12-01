@@ -48,7 +48,9 @@ object Yt {
     fun plainText(d: Description?): String {
         if (d == null) return ""
         val content = d.content ?: return ""
-        return if (d.type == Description.HTML) {
+        // Newer NewPipeExtractor versions use an enum for the type, older ones a number (HTML = 1).
+        val isHtml = d.type.toString().let { it == "HTML" || it == "1" }
+        return if (isHtml) {
             HtmlCompat.fromHtml(content, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
         } else content
     }
