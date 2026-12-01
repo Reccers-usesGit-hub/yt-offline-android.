@@ -36,7 +36,21 @@ jobs:
           echo "NPE_VERSION=$TAG" >> "$GITHUB_ENV"
 
       - name: Build
-        run: gradle assembleRelease -PnpeVersion="$NPE_VERSION" -PbuildNumber=${{ github.run_number }} --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease -PnpeVersion="$NPE_VERSION" -PbuildNumber=${{ github.run_number }} --stacktrace 2>&1 | tee gradle.log
+
+      - name: Save build errors to the build-logs-android branch
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|FAILURE" -A3 gradle.log | head -200 > errors.txt || true
+          tail -200 gradle.log > tail.txt
+          git config user.name "build bot"; git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan build-logs-android
+          git rm -rfq --cached :/ >/dev/null
+          git add -f errors.txt tail.txt
+          git commit -qm "Android build ${{ github.run_number }} log"
+          git push -fq origin build-logs-android
 
       - name: Name the APK
         run: cp app/build/outputs/apk/release/app-release.apk "OfflineDownloads-1.0.${{ github.run_number }}.apk"

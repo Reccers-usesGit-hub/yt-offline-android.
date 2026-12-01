@@ -100,8 +100,8 @@ struct DownloadsView: View {
                 }
             }
         }
-        .sheet(item: $paste) { p in
-            DownloadSheet(videoID: p.videoID, listID: p.listID,
+        .sheet(item: $paste) { req in
+            DownloadSheet(videoID: req.videoID, listID: req.listID,
                           alreadyHave: { store.has($0) },
                           onDownload: { r in paste = nil; dl.handle(r) },
                           onClose: { paste = nil })
