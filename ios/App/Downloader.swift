@@ -170,6 +170,19 @@ final class Downloader: ObservableObject {
         }
         if let a = meta.avatar { _ = await Fetcher.saveSmall(a, to: dir.appendingPathComponent("avatar.jpg")) }
 
+        var subs: [SubTrack] = []
+        if UserDefaults.standard.object(forKey: "dlSubs") as? Bool ?? true {
+            edit(id) { $0.stage = "Saving subtitles…" }
+            let lang = Locale.current.language.languageCode?.identifier ?? "en"
+            for (i, pair) in (await YT.subtitles(id, preferred: lang)).enumerated() {
+                let name = "sub\(i).vtt"
+                if (try? pair.1.write(to: dir.appendingPathComponent(name))) != nil {
+                    subs.append(SubTrack(lang: pair.0.lang, name: pair.0.name, file: name, auto: pair.0.auto))
+                }
+            }
+        }
+        try Task.checkCancellation()
+
         edit(id) { $0.stage = ""; $0.done = 0; $0.total = 0 }
         let vName = "video.mp4"
         let aName: String? = pick.audio == nil ? nil : "audio.m4a"
@@ -203,7 +216,8 @@ final class Downloader: ObservableObject {
             publishedText: meta.publishedText, description: meta.description, likes: meta.likes,
             height: pick.height, size: size, savedAt: Date(),
             playlists: playlist.map { [$0] } ?? [],
-            videoFile: vName, audioFile: aName, rating: nil
+            videoFile: vName, audioFile: aName, rating: nil,
+            subtitles: subs
         )
         Store.shared.put(v)
         if playlist == nil { show("Downloaded: \(v.title)") }

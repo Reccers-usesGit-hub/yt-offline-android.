@@ -21,6 +21,7 @@ struct DownloadsView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var dl: Downloader
     @EnvironmentObject var sharer: Sharer
+    @Environment(\.palette) private var p
 
     @AppStorage("filter") private var filter = "all"
     @State private var path: [Route] = []
@@ -78,6 +79,7 @@ struct DownloadsView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
+            .background(p.page.ignoresSafeArea())
             .navigationTitle("Downloads")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -105,8 +107,9 @@ struct DownloadsView: View {
                           onClose: { paste = nil })
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+                .themedSheet(p)
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showSettings) { SettingsView().themedSheet(p) }
         .confirmationDialog(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
                             titleVisibility: .visible, presenting: confirm) { c in
             Button("Remove", role: .destructive) {

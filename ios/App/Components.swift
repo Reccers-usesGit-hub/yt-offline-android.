@@ -61,6 +61,7 @@ struct Avatar: View {
     let id: String
     let name: String
     var size: CGFloat = 36
+    @Environment(\.palette) private var p
 
     var body: some View {
         let file = Store.dir(id).appendingPathComponent("avatar.jpg")
@@ -69,7 +70,7 @@ struct Avatar: View {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {
-                    Circle().fill(Color(.tertiarySystemFill))
+                    Circle().fill(p.fill)
                     Text(String(name.prefix(1)).uppercased()).font(.subheadline.weight(.semibold))
                 }
             }
@@ -114,16 +115,17 @@ struct PlaylistCard: View {
     let videos: [Video]
     let menu: [MenuAction]
     let onOpen: () -> Void
+    @Environment(\.palette) private var p
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color(.systemGray3))
+                    .fill(p.stack2)
                     .padding(.horizontal, 22)
                     .offset(y: -9)
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color(.systemGray2))
+                    .fill(p.stack1)
                     .padding(.horizontal, 11)
                     .offset(y: -4.5)
                 Thumb(id: videos.first?.id ?? "")
@@ -157,6 +159,7 @@ struct VideoRow: View {
     var current = false
     let menu: [MenuAction]
     let onOpen: () -> Void
+    @Environment(\.palette) private var p
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -179,7 +182,7 @@ struct VideoRow: View {
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
-        .background(current ? RoundedRectangle(cornerRadius: 12).fill(Color(.tertiarySystemFill)) : nil)
+        .background(current ? RoundedRectangle(cornerRadius: 12).fill(p.fill) : nil)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
     }
@@ -189,6 +192,7 @@ struct VideoRow: View {
 struct JobCard: View {
     let job: DlJob
     @EnvironmentObject var dl: Downloader
+    @Environment(\.palette) private var p
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -196,7 +200,7 @@ struct JobCard: View {
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay(
                     AsyncImage(url: YT.thumbURL(job.id)) { $0.resizable().scaledToFill() }
-                        placeholder: { Rectangle().fill(Color(.secondarySystemFill)) }
+                        placeholder: { Rectangle().fill(p.fill) }
                 )
                 .overlay(Color.black.opacity(0.45))
                 .overlay {

@@ -71,11 +71,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -101,11 +105,34 @@ fun Context.findActivity(): Activity? {
 fun mediaSourceFor(ctx: Context, v: Video): MediaSource {
     val dir = Store.videoDir(v.id)
     val factory = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(ctx))
-    val video = factory.createMediaSource(MediaItem.fromUri(Uri.fromFile(File(dir, v.videoFile))))
+    val preferred = preferredSubtitle(v)
+    val subs = v.subtitles.filter { File(dir, it.file).exists() }.map { s ->
+        MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(dir, s.file)))
+            .setMimeType(MimeTypes.TEXT_VTT)
+            .setLanguage(s.lang)
+            .setLabel(if (s.auto) "${s.name} (auto-generated)" else s.name)
+            .setSelectionFlags(if (s == preferred) C.SELECTION_FLAG_DEFAULT else 0)
+            .build()
+    }
+    // The video file plus its subtitle files (DefaultMediaSourceFactory reads the .vtt files).
+    val video = DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx)).createMediaSource(
+        MediaItem.Builder().setUri(Uri.fromFile(File(dir, v.videoFile))).setSubtitleConfigurations(subs).build()
+    )
     val audioName = v.audioFile ?: return video
     val audio = factory.createMediaSource(MediaItem.fromUri(Uri.fromFile(File(dir, audioName))))
     // Video and audio are saved as two files; play them together.
     return MergingMediaSource(false, true, video, audio)
+}
+
+/** The subtitle track to show first: the one you picked last time, else your phone's language, else any. */
+fun preferredSubtitle(v: Video): app.ytod.offline.data.Sub? {
+    if (v.subtitles.isEmpty()) return null
+    val lang = Store.subtitleLang.ifEmpty { java.util.Locale.getDefault().language }.substringBefore('-').lowercase()
+    fun base(s: app.ytod.offline.data.Sub) = s.lang.substringBefore('-').lowercase()
+    return v.subtitles.firstOrNull { !it.auto && base(it) == lang }
+        ?: v.subtitles.firstOrNull { base(it) == lang }
+        ?: v.subtitles.firstOrNull { !it.auto && base(it) == "en" }
+        ?: v.subtitles.first()
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -119,7 +146,7 @@ fun PlayerHost(player: ExoPlayer, modifier: Modifier, onFullscreen: () -> Unit) 
                 this.player = player
                 setShowNextButton(false)
                 setShowPreviousButton(false)
-                setShowSubtitleButton(false)
+                setShowSubtitleButton(true)
                 setShowShuffleButton(false)
                 setFullscreenButtonClickListener { _ -> cb.value() }
                 keepScreenOn = true
@@ -185,6 +212,10 @@ fun WatchScreen(id: String, listId: String?, onBack: () -> Unit, onOpen: (String
     val player = remember(id) {
         ExoPlayer.Builder(ctx).build().apply {
             setMediaSource(mediaSourceFor(ctx, v))
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !Store.subtitlesOn)
+                .setPreferredTextLanguage(preferredSubtitle(v)?.lang)
+                .build()
             prepare()
             val start = Store.position(id)
             if (start > 0) seekTo(start * 1000)
@@ -193,6 +224,18 @@ fun WatchScreen(id: String, listId: String?, onBack: () -> Unit, onOpen: (String
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            // Remember what you pick with the CC button for the next video.
+            override fun onTracksChanged(tracks: Tracks) {
+                val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                if (text.isEmpty()) return
+                val sel = text.firstOrNull { it.isSelected }
+                Store.subtitlesOn = sel != null
+                if (sel != null) {
+                    val i = (0 until sel.length).firstOrNull { sel.isTrackSelected(it) } ?: return
+                    sel.getTrackFormat(i).language?.let { Store.subtitleLang = it }
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     Store.setPosition(id, 0, v.duration)

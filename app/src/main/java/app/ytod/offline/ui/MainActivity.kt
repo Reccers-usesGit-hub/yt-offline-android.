@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -111,6 +115,8 @@ private fun SettingsDialog(onClose: () -> Unit) {
     val c = LocalYc.current
     val ctx = LocalContext.current
     var quality by remember { mutableStateOf(Store.quality) }
+    var dlSubs by remember { mutableStateOf(Store.downloadSubtitles) }
+    var subsOn by remember { mutableStateOf(Store.subtitlesOn) }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = c.raised,
@@ -128,6 +134,14 @@ private fun SettingsDialog(onClose: () -> Unit) {
                             colors = RadioButtonDefaults.colors(selectedColor = c.blue))
                         Text("${q}p" + if (q == 1080) " (recommended)" else "", color = c.text, fontSize = 14.sp)
                     }
+                }
+                Text("Subtitles", color = c.text, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 16.dp))
+                SettingSwitch("Download subtitles", "Saves the video's subtitles (and YouTube's auto-generated ones) with each new download.", dlSubs) {
+                    dlSubs = it; Store.downloadSubtitles = it
+                }
+                SettingSwitch("Show subtitles", "Turn them on when a video has them. You can also use the CC button in the player.", subsOn) {
+                    subsOn = it; Store.subtitlesOn = it
                 }
                 Text("Connect to RVX", color = c.text, fontWeight = FontWeight.Medium, fontSize = 15.sp,
                     modifier = Modifier.padding(top = 16.dp))
@@ -153,4 +167,23 @@ private fun SettingsDialog(onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Done", color = c.blue) } },
     )
+}
+
+@Composable
+private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val c = LocalYc.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChange(!checked) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.text, fontSize = 14.sp)
+            Text(subtitle, color = c.text2, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = c.blue),
+        )
+    }
 }

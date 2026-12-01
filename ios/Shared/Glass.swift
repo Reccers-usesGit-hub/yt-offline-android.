@@ -90,16 +90,17 @@ struct GlassChip: View {
     var title: String
     var selected: Bool
     var action: () -> Void
+    @Environment(\.palette) private var p
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
-                .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
+                .foregroundStyle(selected ? p.chipOnText : Color.primary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(selected ? Capsule().fill(Color.primary) : nil)
+                .background(selected ? Capsule().fill(p.chipOn) : nil)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -157,5 +158,94 @@ enum Fmt {
 
     static func bytes(_ b: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: b, countStyle: .file)
+    }
+}
+
+// MARK: - Themes
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+struct Palette {
+    /// Page background (nil = the system's).
+    var bg: Color?
+    var card: Color
+    var fill: Color
+    var stack1: Color
+    var stack2: Color
+    var accent: Color
+    var chipOn: Color
+    var chipOnText: Color
+    /// Sheet background (nil = the system's glass).
+    var sheet: Color? = nil
+
+    var page: Color { bg ?? Color(.systemBackground) }
+
+    static let system = Palette(
+        bg: nil, card: Color(.secondarySystemBackground), fill: Color(.secondarySystemFill),
+        stack1: Color(.systemGray3), stack2: Color(.systemGray2), accent: .red,
+        chipOn: .primary, chipOnText: Color(.systemBackground))
+}
+
+enum AppTheme: String, CaseIterable, Identifiable {
+    case dark, white, pink
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dark: return "Dark"
+        case .white: return "White"
+        case .pink: return "Light Pink"
+        }
+    }
+
+    var scheme: ColorScheme { self == .dark ? .dark : .light }
+
+    var palette: Palette {
+        switch self {
+        case .dark:
+            return Palette(bg: Color(hex: 0x0F0F0F), card: Color(hex: 0x222222), fill: Color(hex: 0x272727),
+                           stack1: Color(hex: 0x606060), stack2: Color(hex: 0x3D3D3D), accent: Color(hex: 0xFF0033),
+                           chipOn: Color(hex: 0xF1F1F1), chipOnText: Color(hex: 0x0F0F0F))
+        case .white:
+            return Palette(bg: .white, card: Color(hex: 0xF2F2F2), fill: Color(hex: 0xE5E5E5),
+                           stack1: Color(hex: 0xB4B4B4), stack2: Color(hex: 0xD6D6D6), accent: Color(hex: 0xFF0033),
+                           chipOn: Color(hex: 0x0F0F0F), chipOnText: .white)
+        case .pink:
+            return Palette(bg: Color(hex: 0xFFF0F5), card: Color(hex: 0xFFE3EE), fill: Color(hex: 0xFFD6E6),
+                           stack1: Color(hex: 0xF4A6C6), stack2: Color(hex: 0xF9C9DC), accent: Color(hex: 0xE0457B),
+                           chipOn: Color(hex: 0xE0457B), chipOnText: .white, sheet: Color(hex: 0xFFF0F5))
+        }
+    }
+
+    /// Colours for the little preview dot in Settings.
+    var swatch: (Color, Color) {
+        switch self {
+        case .dark: return (Color(hex: 0x0F0F0F), Color(hex: 0xFF0033))
+        case .white: return (.white, Color(hex: 0xFF0033))
+        case .pink: return (Color(hex: 0xFFE3EE), Color(hex: 0xE0457B))
+        }
+    }
+}
+
+private struct PaletteKey: EnvironmentKey {
+    static let defaultValue = Palette.system
+}
+
+extension EnvironmentValues {
+    var palette: Palette {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Gives a sheet the theme's background when the theme has one.
+    @ViewBuilder
+    func themedSheet(_ p: Palette) -> some View {
+        if let s = p.sheet { self.presentationBackground(s) } else { self }
     }
 }

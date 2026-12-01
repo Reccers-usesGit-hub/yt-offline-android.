@@ -96,8 +96,12 @@ struct ActivityView: UIViewControllerRepresentable {
 final class PlayerModel: ObservableObject {
     let player = AVPlayer()
     var onEnd: (() -> Void)?
+    /// The subtitle line showing right now, if subtitles are on.
+    @Published private(set) var caption: String?
+    private var cues: [Cue] = []
     private var currentID: String?
     private var timeObserver: Any?
+    private var captionObserver: Any?
     private var endObserver: NSObjectProtocol?
 
     func load(_ v: Video) async {
@@ -114,6 +118,9 @@ final class PlayerModel: ObservableObject {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 5, preferredTimescale: 1), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.save() }
         }
+        captionObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.updateCaption(t.seconds) }
+        }
         let id = v.id
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -122,6 +129,21 @@ final class PlayerModel: ObservableObject {
                 self?.onEnd?()
             }
         }
+    }
+
+    /// Show `track` (or nothing) for video `v`.
+    func setSubtitles(_ track: SubTrack?, for v: Video) {
+        if let track, let d = try? Data(contentsOf: Store.dir(v.id).appendingPathComponent(track.file)) {
+            cues = VTT.parse(d)
+        } else {
+            cues = []
+        }
+        updateCaption(player.currentTime().seconds)
+    }
+
+    private func updateCaption(_ t: Double) {
+        let c = (cues.isEmpty || !t.isFinite) ? nil : VTT.cue(at: t, in: cues)
+        if c != caption { caption = c }
     }
 
     func save() {
@@ -140,12 +162,20 @@ final class PlayerModel: ObservableObject {
 
     private func removeObservers() {
         if let t = timeObserver { player.removeTimeObserver(t); timeObserver = nil }
+        if let t = captionObserver { player.removeTimeObserver(t); captionObserver = nil }
         if let e = endObserver { NotificationCenter.default.removeObserver(e); endObserver = nil }
     }
 }
 
 struct PlayerView: UIViewControllerRepresentable {
     let player: AVPlayer
+    var caption: String? = nil
+
+    final class Coordinator {
+        let label = SubtitleLabel()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
@@ -153,11 +183,23 @@ struct PlayerView: UIViewControllerRepresentable {
         vc.allowsPictureInPicturePlayback = true
         vc.canStartPictureInPictureAutomaticallyFromInline = true
         vc.videoGravity = .resizeAspect
+        // Subtitles sit above the picture and below the controls, also in full screen.
+        if let overlay = vc.contentOverlayView {
+            let label = context.coordinator.label
+            overlay.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+                label.bottomAnchor.constraint(equalTo: overlay.bottomAnchor, constant: -18),
+                label.widthAnchor.constraint(lessThanOrEqualTo: overlay.widthAnchor, multiplier: 0.86),
+            ])
+        }
         return vc
     }
 
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
         if vc.player !== player { vc.player = player }
+        let h = vc.contentOverlayView?.bounds.height ?? vc.view.bounds.height
+        context.coordinator.label.show(caption, height: h > 0 ? h : 300)
     }
 }
 

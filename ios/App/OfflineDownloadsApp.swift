@@ -6,6 +6,7 @@ struct OfflineDownloadsApp: App {
     @StateObject private var store = Store.shared
     @StateObject private var dl = Downloader.shared
     @StateObject private var sharer = Sharer.shared
+    @AppStorage("theme") private var themeName = AppTheme.dark.rawValue
 
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -13,11 +14,14 @@ struct OfflineDownloadsApp: App {
 
     var body: some Scene {
         WindowGroup {
+            let theme = AppTheme(rawValue: themeName) ?? .dark
             DownloadsView()
                 .environmentObject(store)
                 .environmentObject(dl)
                 .environmentObject(sharer)
-                .tint(.red)
+                .environment(\.palette, theme.palette)
+                .preferredColorScheme(theme.scheme)
+                .tint(theme.palette.accent)
                 .overlay(alignment: .top) {
                     if let text = dl.banner {
                         Banner(text: text).padding(.top, 6)
@@ -36,6 +40,7 @@ struct OfflineDownloadsApp: App {
                 }
                 .sheet(item: $sharer.file) { f in
                     ActivityView(items: [f.url])
+                        .themedSheet(theme.palette)
                         .presentationDetents([.medium, .large])
                         .ignoresSafeArea()
                 }

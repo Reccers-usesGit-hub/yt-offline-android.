@@ -19,6 +19,9 @@ data class Comment(
     val avatar: String?,
 )
 
+/** A saved subtitle file (WebVTT) inside the video's folder. */
+data class Sub(val lang: String, val name: String, val file: String, val auto: Boolean)
+
 data class Video(
     val id: String,
     val title: String,
@@ -41,6 +44,7 @@ data class Video(
     val audioFile: String?,
     /** "like", "dislike" or null. */
     val rating: String?,
+    val subtitles: List<Sub> = emptyList(),
 )
 
 /**
@@ -71,6 +75,21 @@ object Store {
     var quality: Int
         get() = prefs.getInt("quality", 1080)
         set(v) { prefs.edit().putInt("quality", v).apply() }
+
+    /** Save subtitles along with each new download. */
+    var downloadSubtitles: Boolean
+        get() = prefs.getBoolean("dlSubs", true)
+        set(v) { prefs.edit().putBoolean("dlSubs", v).apply() }
+
+    /** Turn subtitles on automatically when a video has them. */
+    var subtitlesOn: Boolean
+        get() = prefs.getBoolean("subsOn", false)
+        set(v) { prefs.edit().putBoolean("subsOn", v).apply() }
+
+    /** Last subtitle language you picked ("" = your phone's language). */
+    var subtitleLang: String
+        get() = prefs.getString("subsLang", "") ?: ""
+        set(v) { prefs.edit().putString("subsLang", v).apply() }
 
     var listFilter: String
         get() = prefs.getString("filter", "all") ?: "all"
@@ -157,6 +176,9 @@ object Store {
                 put("likes", it.likes); put("avatar", it.avatar ?: "")
             }
         }))
+        put("subtitles", JSONArray(subtitles.map {
+            JSONObject().apply { put("lang", it.lang); put("name", it.name); put("file", it.file); put("auto", it.auto) }
+        }))
         put("playlists", JSONArray(playlists.map {
             JSONObject().apply { put("id", it.id); put("title", it.title); put("index", it.index) }
         }))
@@ -165,6 +187,7 @@ object Store {
     private fun videoFromJson(o: JSONObject): Video {
         val cs = o.optJSONArray("comments") ?: JSONArray()
         val ps = o.optJSONArray("playlists") ?: JSONArray()
+        val ss = o.optJSONArray("subtitles") ?: JSONArray()
         return Video(
             id = o.getString("id"),
             title = o.optString("title"),
@@ -192,6 +215,10 @@ object Store {
             videoFile = o.optString("videoFile"),
             audioFile = o.optString("audioFile").ifEmpty { null },
             rating = o.optString("rating").ifEmpty { null },
+            subtitles = (0 until ss.length()).map { i ->
+                val x = ss.getJSONObject(i)
+                Sub(x.optString("lang"), x.optString("name"), x.optString("file"), x.optBoolean("auto"))
+            },
         )
     }
 }

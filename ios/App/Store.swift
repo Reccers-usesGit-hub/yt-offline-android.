@@ -25,6 +25,8 @@ struct Video: Codable, Identifiable, Hashable {
     var audioFile: String?
     /// "like", "dislike" or nil.
     var rating: String?
+    /// Saved subtitle files (nil for downloads made before subtitles existed).
+    var subtitles: [SubTrack]? = nil
 }
 
 /// Everything is kept in the app's private Application Support folder. It doesn't

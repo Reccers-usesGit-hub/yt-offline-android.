@@ -130,18 +130,96 @@ enum YT {
 
     // MARK: - InnerTube
 
-    private static func innertube(_ endpoint: String, _ body: [String: Any]) async -> [String: Any]? {
+    struct Client {
+        let name: String
+        let version: String
+        let id: Int
+        let userAgent: String
+        var extra: [String: Any] = [:]
+
+        static let web = Client(name: "WEB", version: "2.20260708.00.00", id: 1,
+            userAgent: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+        static let androidVR = Client(name: "ANDROID_VR", version: "1.65.10", id: 28,
+            userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            extra: ["androidSdkVersion": 32, "deviceMake": "Oculus", "deviceModel": "Quest 3", "osName": "Android", "osVersion": "12L"])
+        static let ios = Client(name: "IOS", version: "20.10.4", id: 5,
+            userAgent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            extra: ["deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82"])
+    }
+
+    private static func innertube(_ endpoint: String, _ body: [String: Any], client: Client = .web) async -> [String: Any]? {
         var b = body
-        b["context"] = ["client": ["clientName": "WEB", "clientVersion": "2.20251001.01.00", "hl": "en", "gl": "US"]]
+        var c: [String: Any] = ["clientName": client.name, "clientVersion": client.version, "hl": "en", "gl": "US"]
+        for (k, v) in client.extra { c[k] = v }
+        b["context"] = ["client": c]
         var req = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-                     forHTTPHeaderField: "User-Agent")
+        req.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue(String(client.id), forHTTPHeaderField: "X-YouTube-Client-Name")
+        req.setValue(client.version, forHTTPHeaderField: "X-YouTube-Client-Version")
         req.httpBody = try? JSONSerialization.data(withJSONObject: b)
         req.timeoutInterval = 20
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    // MARK: - Subtitles
+
+    struct CaptionTrack: Hashable {
+        var url: String
+        var lang: String
+        var name: String
+        var auto: Bool
+    }
+
+    /// Subtitles worth keeping, as WebVTT text: every hand-made track (your language and English
+    /// first, at most 8) plus YouTube's auto-generated one. Tries a few YouTube apps' links, since
+    /// some of them need extra tokens we don't have.
+    static func subtitles(_ id: String, preferred: String) async -> [(CaptionTrack, Data)] {
+        for client in [Client.androidVR, Client.ios, Client.web] {
+            guard let resp = await innertube("player", ["videoId": id, "contentCheckOk": true, "racyCheckOk": true], client: client)
+            else { continue }
+            let raw = (find(resp, "captionTracks") as? [[String: Any]]) ?? []
+            let tracks: [CaptionTrack] = raw.compactMap { t in
+                guard let base = t["baseUrl"] as? String, let lang = t["languageCode"] as? String else { return nil }
+                return CaptionTrack(url: base, lang: lang, name: text(t["name"]) ?? lang, auto: (t["kind"] as? String) == "asr")
+            }
+            if tracks.isEmpty {
+                // Played fine but has no captions: nothing to save.
+                if ((resp["playabilityStatus"] as? [String: Any])?["status"] as? String) == "OK" { return [] }
+                continue
+            }
+            let mine = preferred.lowercased()
+            func rank(_ t: CaptionTrack) -> Int {
+                let l = String(t.lang.lowercased().prefix { $0 != "-" })
+                return l == mine ? 0 : (l == "en" ? 1 : 2)
+            }
+            var seen = Set<String>()
+            let manual = tracks.filter { !$0.auto }.sorted { rank($0) < rank($1) }.filter { seen.insert($0.lang).inserted }.prefix(8)
+            let auto = tracks.filter(\.auto).sorted { rank($0) < rank($1) }.prefix(1)
+            var out: [(CaptionTrack, Data)] = []
+            for t in Array(manual) + Array(auto) {
+                if let d = await vtt(t.url, userAgent: client.userAgent) { out.append((t, d)) }
+            }
+            if !out.isEmpty { return out }
+        }
+        return []
+    }
+
+    private static func vtt(_ base: String, userAgent: String) async -> Data? {
+        guard var c = URLComponents(string: base.hasPrefix("/") ? "https://www.youtube.com" + base : base) else { return nil }
+        var items = (c.queryItems ?? []).filter { $0.name != "fmt" }
+        items.append(URLQueryItem(name: "fmt", value: "vtt"))
+        c.queryItems = items
+        guard let url = c.url else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 20
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let head = String(data: data.prefix(16), encoding: .utf8), head.contains("WEBVTT") else { return nil }
+        return data
     }
 
     private static func fixURL(_ s: String) -> URL? {
