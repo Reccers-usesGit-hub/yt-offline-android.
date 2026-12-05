@@ -1,5 +1,4 @@
-import AVKit
-import UIKit
+import Foundation
 
 struct SubTrack: Codable, Hashable {
     var lang: String
@@ -81,43 +80,5 @@ enum VTT {
             return cues[j].text
         }
         return nil
-    }
-}
-
-/// White text on a soft dark box, like YouTube's captions.
-final class SubtitleLabel: UILabel {
-    private let inset = UIEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        numberOfLines = 0
-        textAlignment = .center
-        textColor = .white
-        backgroundColor = UIColor.black.withAlphaComponent(0.72)
-        layer.cornerRadius = 6
-        layer.masksToBounds = true
-        isHidden = true
-        translatesAutoresizingMaskIntoConstraints = false
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: inset)) }
-
-    override var intrinsicContentSize: CGSize {
-        let s = super.intrinsicContentSize
-        return CGSize(width: s.width + inset.left + inset.right, height: s.height + inset.top + inset.bottom)
-    }
-
-    override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines n: Int) -> CGRect {
-        let r = super.textRect(forBounds: bounds.inset(by: inset), limitedToNumberOfLines: n)
-        return r.inset(by: UIEdgeInsets(top: -inset.top, left: -inset.left, bottom: -inset.bottom, right: -inset.right))
-    }
-
-    func show(_ text: String?, height: CGFloat) {
-        guard let text, !text.isEmpty else { isHidden = true; return }
-        font = .systemFont(ofSize: max(14, min(28, height * 0.055)), weight: .medium)
-        self.text = text
-        isHidden = false
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct WatchView: View {
     @EnvironmentObject var store: Store
@@ -7,14 +8,14 @@ struct WatchView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var hSize
 
-    @StateObject private var model = PlayerModel()
+    // Not observed here: only the player itself redraws as playback moves.
+    @State private var model = PlayerModel()
+    @State private var fullscreen = false
     @State private var current: String
     @State private var list: String?
     @State private var showDescription = false
     @State private var confirmRemove = false
     @State private var listOpen = true
-    @AppStorage("subsOn") private var subsOn = false
-    @AppStorage("subsLang") private var subsLang = ""
 
     init(id: String, listID: String?) {
         _current = State(initialValue: id)
@@ -77,10 +78,16 @@ struct WatchView: View {
             if let v = video {
                 model.onEnd = { playNext() }
                 await model.load(v)
-                model.setSubtitles(subsOn ? chosenTrack(v) : nil, for: v)
             }
         }
         .onDisappear { model.stop() }
+        .fullScreenCover(isPresented: $fullscreen) {
+            PlayerScreen(model: model, title: video?.title ?? "", fullscreen: true) { fullscreen = false }
+                .ignoresSafeArea()
+                .background(Color.black)
+                .onAppear { Self.rotate(landscape: true) }
+                .onDisappear { Self.rotate(landscape: false) }
+        }
         .sheet(isPresented: $showDescription) {
             if let v = video { DescriptionSheet(v: v).themedSheet(p) }
         }
@@ -95,9 +102,16 @@ struct WatchView: View {
     }
 
     private var player: some View {
-        PlayerView(player: model.player, caption: model.caption)
+        PlayerScreen(model: model, title: video?.title ?? "", fullscreen: false, shortcuts: !fullscreen) { fullscreen = true }
             .aspectRatio(16 / 9, contentMode: .fit)
             .background(Color.black)
+    }
+
+    /// iPhones turn to landscape in full screen; iPads follow how you hold them.
+    private static func rotate(landscape: Bool) {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscape : .portrait))
     }
 
     private func playNext() {
@@ -134,7 +148,6 @@ struct WatchView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     likeDislike(v)
-                    if let tracks = v.subtitles, !tracks.isEmpty { subtitleMenu(v, tracks) }
                     ShareLink(item: URL(string: "https://youtu.be/\(v.id)")!) {
                         Label("Share link", systemImage: "arrowshape.turn.up.right")
                             .font(.subheadline.weight(.medium))
@@ -165,45 +178,6 @@ struct WatchView: View {
         }
         .padding(.horizontal, hSize == .regular ? 0 : 14)
         .padding(.vertical, 14)
-    }
-
-    /// The track to show: the language you picked last, else this device's language, else any.
-    private func chosenTrack(_ v: Video) -> SubTrack? {
-        guard let tracks = v.subtitles, !tracks.isEmpty else { return nil }
-        let want = (subsLang.isEmpty ? (Locale.current.language.languageCode?.identifier ?? "en") : subsLang).lowercased()
-        func base(_ t: SubTrack) -> String { String(t.lang.lowercased().prefix { $0 != "-" }) }
-        let w = String(want.prefix { $0 != "-" })
-        return tracks.first { !$0.auto && base($0) == w }
-            ?? tracks.first { base($0) == w }
-            ?? tracks.first { !$0.auto && base($0) == "en" }
-            ?? tracks.first
-    }
-
-    private func subtitleMenu(_ v: Video, _ tracks: [SubTrack]) -> some View {
-        let current = subsOn ? chosenTrack(v) : nil
-        return Menu {
-            Button {
-                subsOn = false
-                model.setSubtitles(nil, for: v)
-            } label: {
-                if current == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
-            }
-            ForEach(tracks, id: \.self) { t in
-                Button {
-                    subsOn = true
-                    subsLang = t.lang
-                    model.setSubtitles(t, for: v)
-                } label: {
-                    if current == t { Label(t.label, systemImage: "checkmark") } else { Text(t.label) }
-                }
-            }
-        } label: {
-            Label("Subtitles", systemImage: current == nil ? "captions.bubble" : "captions.bubble.fill")
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14).padding(.vertical, 9)
-        }
-        .buttonStyle(.plain)
-        .glass(Capsule(), interactive: true)
     }
 
     private func likeDislike(_ v: Video) -> some View {

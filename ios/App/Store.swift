@@ -29,6 +29,36 @@ struct Video: Codable, Identifiable, Hashable {
     var subtitles: [SubTrack]? = nil
 }
 
+/// Reads old saved data even when newer versions of the app add or drop fields, so
+/// installing an update never loses the list of downloads.
+extension Video {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? id
+        channel = (try? c.decodeIfPresent(String.self, forKey: .channel)) ?? ""
+        subs = (try? c.decodeIfPresent(String.self, forKey: .subs)) ?? ""
+        duration = (try? c.decodeIfPresent(Double.self, forKey: .duration)) ?? 0
+        views = (try? c.decodeIfPresent(Int.self, forKey: .views)) ?? 0
+        publishedText = (try? c.decodeIfPresent(String.self, forKey: .publishedText)) ?? ""
+        description = (try? c.decodeIfPresent(String.self, forKey: .description)) ?? ""
+        likes = (try? c.decodeIfPresent(String.self, forKey: .likes)) ?? ""
+        height = (try? c.decodeIfPresent(Int.self, forKey: .height)) ?? 0
+        size = (try? c.decodeIfPresent(Int64.self, forKey: .size)) ?? 0
+        savedAt = (try? c.decodeIfPresent(Date.self, forKey: .savedAt)) ?? Date()
+        playlists = (try? c.decodeIfPresent([PlaylistRef].self, forKey: .playlists)) ?? []
+        videoFile = (try? c.decodeIfPresent(String.self, forKey: .videoFile)) ?? "video.mp4"
+        audioFile = try? c.decodeIfPresent(String.self, forKey: .audioFile)
+        rating = try? c.decodeIfPresent(String.self, forKey: .rating)
+        subtitles = try? c.decodeIfPresent([SubTrack].self, forKey: .subtitles)
+    }
+}
+
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from d: Decoder) throws { value = try? T(from: d) }
+}
+
 /// Everything is kept in the app's private Application Support folder. It doesn't
 /// show up in the Files app or Photos, isn't backed up to iCloud, and is removed
 /// if you delete the app.
@@ -115,11 +145,20 @@ final class Store: ObservableObject {
     // MARK: files
 
     private var videosFile: URL { root.appendingPathComponent("downloads.json") }
+    private var videosBackup: URL { root.appendingPathComponent("downloads.backup.json") }
     private var positionsFile: URL { root.appendingPathComponent("positions.json") }
 
     private func load() {
         let dec = JSONDecoder()
-        if let d = try? Data(contentsOf: videosFile), let v = try? dec.decode([Video].self, from: d) { videos = v }
+        // Read each video on its own, so one odd entry can't hide the rest. If the main file
+        // can't be read at all, use the copy kept from the last launch.
+        for url in [videosFile, videosBackup] {
+            if let d = try? Data(contentsOf: url), let list = try? dec.decode([Lossy<Video>].self, from: d) {
+                videos = list.compactMap(\.value)
+                break
+            }
+        }
+        if !videos.isEmpty, let d = try? JSONEncoder().encode(videos) { try? d.write(to: videosBackup, options: .atomic) }
         if let d = try? Data(contentsOf: positionsFile), let p = try? dec.decode([String: Double].self, from: d) { positions = p }
     }
 

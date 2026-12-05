@@ -56,7 +56,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Subtitles")
                 } footer: {
-                    Text("Saves the video's subtitles, plus YouTube's auto-generated ones, with each new download. Pick a language with the Subtitles button under the video.")
+                    Text("Saves the video's subtitles, plus YouTube's auto-generated ones, with each new download. Use the CC button on the player to turn them on or off. Touch and hold it to pick a language.")
                 }
                 .listRowBackground(p.card)
 
@@ -82,7 +82,7 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 } footer: {
-                    Text("Videos are kept privately inside this app. They don't appear in Photos or Files, and they're deleted if you delete the app.")
+                    Text("Videos are kept privately inside this app. To update, sign the new version and install it over this one. Don't delete the app first, or its videos go with it.")
                 }
                 .listRowBackground(p.card)
             }
