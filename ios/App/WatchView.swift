@@ -81,13 +81,19 @@ struct WatchView: View {
             }
         }
         .onDisappear { model.stop() }
-        .fullScreenCover(isPresented: $fullscreen) {
-            PlayerScreen(model: model, title: video?.title ?? "", fullscreen: true) { fullscreen = false }
-                .ignoresSafeArea()
-                .background(Color.black)
-                .onAppear { Self.rotate(landscape: true) }
-                .onDisappear { Self.rotate(landscape: false) }
+        .toolbar(fullscreen ? .hidden : .automatic, for: .navigationBar)
+        .persistentSystemOverlays(fullscreen ? .hidden : .automatic)
+        .overlay {
+            // Full screen is drawn over the page itself (no pop-up), so the button always works.
+            if fullscreen {
+                PlayerScreen(model: model, title: video?.title ?? "", fullscreen: true) { fullscreen = false }
+                    .background(Color.black)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: fullscreen)
+        .onChange(of: fullscreen) { _, on in Self.rotate(landscape: on) }
         .sheet(isPresented: $showDescription) {
             if let v = video { DescriptionSheet(v: v).themedSheet(p) }
         }

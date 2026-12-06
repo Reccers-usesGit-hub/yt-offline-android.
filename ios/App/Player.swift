@@ -279,6 +279,7 @@ struct PlayerScreen: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var scrub: Double?
     @State private var flash: Flash?
+    @State private var lastTap: (time: Date, forward: Bool, wasShowing: Bool)?
 
     private struct Flash: Equatable {
         let id = UUID()
@@ -335,21 +336,29 @@ struct PlayerScreen: View {
 
     // MARK: gestures
 
+    /// A single tap reacts at once. A second tap on the same side within a third of a second
+    /// counts as a double-tap: it skips 10 s and puts the controls back as they were.
     private func tapZone(forward: Bool) -> some View {
         Color.clear
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) {
-                model.skip(forward ? 10 : -10)
-                let f = Flash(forward: forward)
-                withAnimation(.easeOut(duration: 0.15)) { flash = f }
-                Task {
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    if flash == f { withAnimation(.easeIn(duration: 0.2)) { flash = nil } }
-                }
-            }
             .onTapGesture {
-                withAnimation(.easeInOut(duration: 0.2)) { showControls.toggle() }
-                scheduleHide()
+                let now = Date()
+                if let l = lastTap, l.forward == forward, now.timeIntervalSince(l.time) < 0.33 {
+                    lastTap = nil
+                    withAnimation(.easeInOut(duration: 0.15)) { showControls = l.wasShowing }
+                    model.skip(forward ? 10 : -10)
+                    let f = Flash(forward: forward)
+                    withAnimation(.easeOut(duration: 0.15)) { flash = f }
+                    Task {
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        if flash == f { withAnimation(.easeIn(duration: 0.2)) { flash = nil } }
+                    }
+                    scheduleHide()
+                } else {
+                    lastTap = (now, forward, showControls)
+                    withAnimation(.easeInOut(duration: 0.15)) { showControls.toggle() }
+                    scheduleHide()
+                }
             }
     }
 
@@ -469,18 +478,22 @@ struct PlayerScreen: View {
     }
 
     private func smallIcon(_ icon: String, on: Bool = false) -> some View {
-        Image(systemName: icon)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(on ? Color.black : Color.white)
-            .frame(width: 38, height: 34)
-            .background(Capsule().fill(on ? Color.white : Color.clear))
-            .glass(Capsule(), interactive: true)
+        ZStack {
+            Color.clear.frame(width: 46, height: 40).glass(Capsule(), interactive: true)
+            if on { Capsule().fill(Color.white).frame(width: 46, height: 40) }
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(on ? Color.black : Color.white)
+        }
+        .frame(width: 46, height: 40)
+        .contentShape(Capsule())
     }
 
     private var loopButton: some View {
         smallButton(model.loop ? "repeat.1" : "repeat", label: model.loop ? "Loop on" : "Loop off", on: model.loop) {
             model.loop.toggle()
         }
+        .accessibilityValue(model.loop ? "On" : "Off")
     }
 
     /// Tap: subtitles on/off. Touch and hold: pick a language.
