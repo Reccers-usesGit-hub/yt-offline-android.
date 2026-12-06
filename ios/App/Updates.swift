@@ -99,10 +99,29 @@ final class UpdateChecker: ObservableObject {
                 try h.write(contentsOf: buf)
                 try h.close()
                 state = .available(version: version, url: url)
-                file = Sharer.File(url: dest)
+                // "Open in…" lists the apps that can open an .ipa (your signing app), with the file already chosen.
+                if !OpenIn.present(dest) { file = Sharer.File(url: dest) }
             } catch {
                 state = .failed
             }
         }
+    }
+}
+
+
+/// Shows iOS's "Open in…" menu for a file, so you can send it straight to the signing app.
+@MainActor
+enum OpenIn {
+    private static var controller: UIDocumentInteractionController?
+
+    static func present(_ url: URL) -> Bool {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
+              var top = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { return false }
+        while let next = top.presentedViewController { top = next }
+        let c = UIDocumentInteractionController(url: url)
+        c.uti = "com.apple.itunes.ipa"
+        controller = c
+        let b = top.view.bounds
+        return c.presentOpenInMenu(from: CGRect(x: b.midX, y: b.midY, width: 1, height: 1), in: top.view, animated: true)
     }
 }
