@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ytod.offline.dl.Updater
 import app.ytod.offline.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         handle(intent)
+        Updater.checkIfDue(this)
         setContent { YtodTheme { Root() } }
     }
 
@@ -143,6 +145,38 @@ private fun SettingsDialog(onClose: () -> Unit) {
                 SettingSwitch("Show subtitles", "Turn them on when a video has them. You can also use the CC button in the player.", subsOn) {
                     subsOn = it; Store.subtitlesOn = it
                 }
+                Text("Updates", color = c.text, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 16.dp))
+                val u = Updater.state
+                val busy = u is Updater.State.Checking || u is Updater.State.Downloading
+                TextButton(
+                    onClick = {
+                        if (u is Updater.State.Available || u is Updater.State.NeedsPermission) Updater.install(ctx)
+                        else Updater.check(ctx)
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(
+                        when (u) {
+                            is Updater.State.Available -> "Update to ${u.version}"
+                            is Updater.State.NeedsPermission -> "Update to ${u.version} (tap after allowing installs)"
+                            is Updater.State.Downloading -> "Downloading ${u.percent}%…"
+                            is Updater.State.Checking -> "Checking…"
+                            else -> "Check for updates"
+                        },
+                        color = c.blue, fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    when (u) {
+                        is Updater.State.Available -> "Downloads the new version and opens Android's installer. Your downloads stay."
+                        is Updater.State.NeedsPermission -> "Allow this app to install updates on the screen that opened, go back, and tap again."
+                        is Updater.State.UpToDate -> "You have the newest version."
+                        is Updater.State.Failed -> "Couldn't reach the update server. Check your internet and try again."
+                        else -> "Looks for a newer version of this app."
+                    },
+                    color = c.text2, fontSize = 13.sp,
+                )
                 Text("Connect to RVX", color = c.text, fontWeight = FontWeight.Medium, fontSize = 15.sp,
                     modifier = Modifier.padding(top = 16.dp))
                 Text(

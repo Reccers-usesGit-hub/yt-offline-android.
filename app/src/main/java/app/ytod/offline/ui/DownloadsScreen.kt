@@ -117,7 +117,14 @@ fun DownloadsScreen(onOpen: (String, String?) -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Downloads", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onSettings) { Icon(Ic.settings, "Settings", tint = c.text) }
+            IconButton(onClick = onSettings) {
+                Box {
+                    Icon(Ic.settings, "Settings", tint = c.text)
+                    if (app.ytod.offline.dl.Updater.hasUpdate) {
+                        Box(Modifier.size(9.dp).align(Alignment.TopEnd).clip(CircleShape).background(c.blue))
+                    }
+                }
+            }
         }
 
         val navPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
