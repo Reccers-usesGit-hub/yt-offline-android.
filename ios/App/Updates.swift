@@ -9,14 +9,22 @@ final class UpdateChecker: ObservableObject {
     enum State: Equatable {
         case idle, checking, upToDate, failed
         case available(version: String, url: URL)
+        case downloading(version: String, percent: Int)
     }
 
     @Published private(set) var state: State = .idle
+    /// The downloaded .ipa, shown in the share sheet so you can send it straight to your signing app.
+    @Published var file: Sharer.File?
     private var lastCheck: Date?
 
     private static let api = URL(string: "https://api.github.com/repos/Reccers-usesGit-hub/yt-offline-android./releases?per_page=30")!
 
-    var hasUpdate: Bool { if case .available = state { return true } else { return false } }
+    var hasUpdate: Bool {
+        switch state {
+        case .available, .downloading: return true
+        default: return false
+        }
+    }
 
     /// Build number of the installed app (the release tag is `ios-<build>`).
     private var installed: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
@@ -29,6 +37,7 @@ final class UpdateChecker: ObservableObject {
 
     func check() async {
         if state == .checking { return }
+        if case .downloading = state { return }
         state = .checking
         lastCheck = Date()
         do {
@@ -61,7 +70,39 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    /// Downloads the new .ipa inside the app, then opens the share sheet with it.
+    /// (iOS doesn't let an app install itself; your signing app has to sign it.)
     func install() {
-        if case let .available(_, url) = state { UIApplication.shared.open(url) }
+        guard case let .available(version, url) = state else { return }
+        state = .downloading(version: version, percent: 0)
+        Task {
+            do {
+                let dir = FileManager.default.temporaryDirectory.appendingPathComponent("update", isDirectory: true)
+                try? FileManager.default.removeItem(at: dir)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let dest = dir.appendingPathComponent(url.lastPathComponent)
+
+                let (bytes, response) = try await URLSession.shared.bytes(from: url)
+                let total = response.expectedContentLength
+                FileManager.default.createFile(atPath: dest.path, contents: nil)
+                let h = try FileHandle(forWritingTo: dest)
+                var buf = Data()
+                var done: Int64 = 0
+                for try await b in bytes {
+                    buf.append(b)
+                    done += 1
+                    if buf.count >= 256 * 1024 {
+                        try h.write(contentsOf: buf); buf.removeAll(keepingCapacity: true)
+                        if total > 0 { state = .downloading(version: version, percent: Int(done * 100 / total)) }
+                    }
+                }
+                try h.write(contentsOf: buf)
+                try h.close()
+                state = .available(version: version, url: url)
+                file = Sharer.File(url: dest)
+            } catch {
+                state = .failed
+            }
+        }
     }
 }

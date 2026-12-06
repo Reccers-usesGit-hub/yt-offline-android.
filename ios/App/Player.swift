@@ -115,13 +115,18 @@ final class PlayerModel: ObservableObject {
     // MARK: controls
 
     func togglePlay() {
-        if ended || (duration > 0 && time >= duration - 0.15) {
+        // Ask the player itself, not our copy of its state, so pause always does what it says.
+        let paused = player.timeControlStatus == .paused
+        if ended {
             seek(to: 0)
             player.play()
-        } else if playing {
-            player.pause()
-        } else {
+        } else if paused {
+            if duration > 0, player.currentTime().seconds >= duration - 0.15 { seek(to: 0) }
             player.play()
+        } else {
+            player.pause()
+            playing = false
+            buffering = false
         }
     }
 
@@ -453,7 +458,8 @@ struct PlayerScreen: View {
                 }
             }
             .frame(width: d, height: d)
-            .glass(Circle(), interactive: true)
+            .glass(Circle())
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(model.playing ? "Pause" : "Play")

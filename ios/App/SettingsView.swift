@@ -88,6 +88,8 @@ struct SettingsView: View {
                         }
                     case .checking:
                         HStack { Text("Checking…"); Spacer(); ProgressView() }
+                    case let .downloading(_, percent):
+                        HStack { Text("Downloading \(percent)%…"); Spacer(); ProgressView() }
                     default:
                         Button { Task { await updates.check() } } label: {
                             Label("Check for updates", systemImage: "arrow.triangle.2.circlepath")
@@ -96,7 +98,7 @@ struct SettingsView: View {
                 } footer: {
                     switch updates.state {
                     case .available:
-                        Text("Downloads the new version. Open it in your signing app, sign it, and install it over this one. Your videos stay.")
+                        Text("Downloads the update here, then opens the share sheet. Pick your signing app (like ESign), sign and install it over this one, then reopen the app. Your videos stay. (iOS doesn't allow an app to install itself.)")
                     case .upToDate: Text("You have the newest version.")
                     case .failed: Text("Couldn't reach the update server. Check your internet and try again.")
                     default: EmptyView()
@@ -110,6 +112,11 @@ struct SettingsView: View {
                     Text("Videos are kept privately inside this app. To update, sign the new version and install it over this one. Don't delete the app first, or its videos go with it.")
                 }
                 .listRowBackground(p.card)
+            }
+            .sheet(item: $updates.file) { f in
+                ActivityView(items: [f.url])
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
             }
             .scrollContentBackground(.hidden)
             .background(p.page.ignoresSafeArea())
