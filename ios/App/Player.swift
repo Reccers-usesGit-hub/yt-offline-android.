@@ -490,7 +490,7 @@ struct PlayerScreen: View {
     }
 
     private var loopButton: some View {
-        smallButton(model.loop ? "repeat.1" : "repeat", label: model.loop ? "Loop on" : "Loop off", on: model.loop) {
+        smallButton("repeat", label: model.loop ? "Loop on" : "Loop off", on: model.loop) {
             model.loop.toggle()
         }
         .accessibilityValue(model.loop ? "On" : "Off")
