@@ -27,6 +27,7 @@ struct DownloadsView: View {
     @State private var path: [Route] = []
     @State private var paste: PasteRequest?
     @State private var showSettings = false
+    @ObservedObject private var updates = UpdateChecker.shared
     @State private var confirm: ConfirmRemove?
 
     struct ConfirmRemove: Identifiable {
@@ -90,7 +91,12 @@ struct DownloadsView: View {
                     .buttonBorderShape(.circle)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    Button { showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                            .overlay(alignment: .topTrailing) {
+                                if updates.hasUpdate { Circle().fill(p.accent).frame(width: 9, height: 9).offset(x: 4, y: -3) }
+                            }
+                    }
                         .accessibilityLabel("Settings")
                 }
             }

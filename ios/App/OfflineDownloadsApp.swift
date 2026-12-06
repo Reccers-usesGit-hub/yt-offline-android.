@@ -45,6 +45,7 @@ struct OfflineDownloadsApp: App {
                         .ignoresSafeArea()
                 }
                 // Links from the share extension: ytoffline://download?v=…
+                .task { UpdateChecker.shared.checkIfDue() }
                 .onOpenURL { url in
                     if let r = DownloadRequest(url: url) { dl.handle(r) }
                 }

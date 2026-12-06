@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("dlSubs") private var dlSubs = true
     @AppStorage("subsOn") private var subsOn = false
     @Environment(\.palette) private var p
+    @ObservedObject private var updates = UpdateChecker.shared
 
     var body: some View {
         NavigationStack {
@@ -76,6 +77,30 @@ struct SettingsView: View {
                 Section("Storage") {
                     LabeledContent("Downloads", value: "\(store.videos.count) videos · \(Fmt.bytes(store.usedBytes))")
                     LabeledContent("Free on this device", value: Fmt.bytes(store.freeBytes))
+                }
+                .listRowBackground(p.card)
+
+                Section {
+                    switch updates.state {
+                    case let .available(version, _):
+                        Button { updates.install() } label: {
+                            Label("Update to \(version)", systemImage: "arrow.down.circle.fill").fontWeight(.semibold)
+                        }
+                    case .checking:
+                        HStack { Text("Checking…"); Spacer(); ProgressView() }
+                    default:
+                        Button { Task { await updates.check() } } label: {
+                            Label("Check for updates", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                } footer: {
+                    switch updates.state {
+                    case .available:
+                        Text("Downloads the new version. Open it in your signing app, sign it, and install it over this one. Your videos stay.")
+                    case .upToDate: Text("You have the newest version.")
+                    case .failed: Text("Couldn't reach the update server. Check your internet and try again.")
+                    default: EmptyView()
+                    }
                 }
                 .listRowBackground(p.card)
 
