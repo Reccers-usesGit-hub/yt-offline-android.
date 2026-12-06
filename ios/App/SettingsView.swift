@@ -98,7 +98,7 @@ struct SettingsView: View {
                 } footer: {
                     switch updates.state {
                     case .available:
-                        Text("Downloads the update here, then opens the \"Open in…\" menu with the file ready. Pick your signing app (AppleJr), install it over this one, then reopen the app. Your videos stay.")
+                        Text("Downloads the update here and opens the share sheet with the file. Send it to AppleJr (or choose Save to Files and open it from AppleJr), install it over this one, then reopen the app. The download link is copied too. Your videos stay.")
                     case .upToDate: Text("You have the newest version.")
                     case .failed: Text("Couldn't reach the update server. Check your internet and try again.")
                     default: EmptyView()
